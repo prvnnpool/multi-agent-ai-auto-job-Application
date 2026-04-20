@@ -28,7 +28,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
  && pip install --no-cache-dir -r requirements.txt
 
-# Install Playwright browser binaries
+# Install Playwright browser binaries to a neutral path (not /root/.cache)
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 RUN playwright install chromium \
  && playwright install-deps chromium
 
@@ -38,35 +39,23 @@ RUN playwright install chromium \
 # -----------------------------------------------------------
 FROM python:3.12-slim AS runtime
 
-# Install runtime system libraries (no build tools)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    libffi8 \
-    libssl3 \
-    # Playwright Chromium runtime dependencies
-    libnss3 \
-    libatk1.0-0 \
-    libatk-bridge2.0-0 \
-    libcups2 \
-    libdrm2 \
-    libxkbcommon0 \
-    libxcomposite1 \
-    libxdamage1 \
-    libxfixes3 \
-    libxrandr2 \
-    libgbm1 \
-    libasound2 \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy venv from builder
+# Copy venv and browsers early so playwright install-deps can run
 COPY --from=builder /opt/venv /opt/venv
-# Copy Playwright browser binaries
-COPY --from=builder /root/.cache/ms-playwright /root/.cache/ms-playwright
+COPY --from=builder /opt/ms-playwright /opt/ms-playwright
 
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    FLASK_ENV=production
+    FLASK_ENV=production \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+
+# Install runtime libs: psycopg2/crypto deps + ALL Playwright Chromium deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    libffi8 \
+    libssl3 \
+    && playwright install-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

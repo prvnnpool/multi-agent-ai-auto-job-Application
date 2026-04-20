@@ -136,6 +136,7 @@ class BaseConfig:
     # Application settings
     # ------------------------------------------------------------------ #
     FRONTEND_URL: str = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+    CORS_ORIGINS: list = os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001,http://192.168.88.16:3000").split(",")
     API_VERSION: str = "v1"
     MAX_CONTENT_LENGTH: int = 10 * 1024 * 1024  # 10 MB upload limit
 

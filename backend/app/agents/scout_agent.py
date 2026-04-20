@@ -319,6 +319,16 @@ class ScoutAgent:
 
                 log.info("linkedin_cards_found", count=len(cards), url=url)
 
+                if len(cards) == 0:
+                    page_html = page.content()
+                    log.warning(
+                        "linkedin_zero_cards",
+                        url=url,
+                        page_title=page.title(),
+                        page_html_length=len(page_html),
+                        hint="LinkedIn may have changed selectors, or the page requires login / returned a CAPTCHA.",
+                    )
+
                 for card in cards[:5]:
                     try:
                         # Title selectors

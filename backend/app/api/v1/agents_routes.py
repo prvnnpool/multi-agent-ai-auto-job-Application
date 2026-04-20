@@ -90,7 +90,11 @@ def scout_start():
     data = _start_schema.load(request.get_json(force=True, silent=True) or {})
 
     from app.agents.tasks import scout_task
-    task = scout_task.delay(user_id)
+    task = scout_task.delay(
+        user_id,
+        sources=data.get("sources"),
+        max_jobs=data.get("max_jobs", 50),
+    )
 
     # Store task ID in Redis with 4-hour TTL
     if redis:
@@ -119,24 +123,24 @@ def scout_status():
 
     if not task_id:
         return _ok(
-            data=_status_schema.dump({"status": "IDLE", "task_id": None, "jobs_found": 0}),
+            data=_status_schema.dump({"status": "idle", "task_id": None, "jobs_found": 0}),
             message="No active scout task.",
         )
 
     from celery.result import AsyncResult
     result = AsyncResult(task_id)
 
-    # Map Celery states to our status vocabulary
+    # Map Celery states to our status vocabulary (lowercase for frontend)
     state_map = {
-        "PENDING": "RUNNING",
-        "RECEIVED": "RUNNING",
-        "STARTED": "RUNNING",
-        "SUCCESS": "SUCCESS",
-        "FAILURE": "FAILURE",
-        "REVOKED": "CANCELLED",
-        "RETRY": "RUNNING",
+        "PENDING": "running",
+        "RECEIVED": "running",
+        "STARTED": "running",
+        "SUCCESS": "completed",
+        "FAILURE": "failed",
+        "REVOKED": "idle",
+        "RETRY": "running",
     }
-    status = state_map.get(result.state, "UNKNOWN")
+    status = state_map.get(result.state, "idle")
     jobs_found = 0
     error = None
 
@@ -298,7 +302,10 @@ def scout_jobs():
         "status": "success",
         "code": "OK",
         "message": "Scout jobs retrieved.",
-        "data": [_app_schema.dump(a) for a in apps],
+        "data": {
+            "items": [_app_schema.dump(a) for a in apps],
+            "total": total,
+        },
         "meta": {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "request_id": getattr(g, "request_id", "unknown"),

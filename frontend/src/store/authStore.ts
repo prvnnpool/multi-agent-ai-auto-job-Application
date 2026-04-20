@@ -34,12 +34,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       storage.set(TOKEN_KEY, data.access_token);
       storage.set(REFRESH_TOKEN_KEY, data.refresh_token);
       set({
-        user: data.user,
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         isAuthenticated: true,
         isLoading: false,
       });
+      // Fetch user profile after successful login
+      await get().loadUser();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Login failed';
       set({ isLoading: false, error: message });

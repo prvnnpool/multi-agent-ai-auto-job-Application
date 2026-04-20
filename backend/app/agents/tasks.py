@@ -37,7 +37,7 @@ def _get_app():
 
 
 @celery.task(bind=True, max_retries=3, default_retry_delay=60)
-def scout_task(self, user_id: str) -> dict:
+def scout_task(self, user_id: str, sources: list | None = None, max_jobs: int = 50) -> dict:
     """
     Discover new jobs for *user_id* using the ScoutAgent.
 
@@ -106,7 +106,7 @@ def scout_task(self, user_id: str) -> dict:
                 resume_text=resume_text,
                 linkedin_cookies=linkedin_cookies,
             )
-            jobs = agent.run()
+            jobs = agent.run(sources=sources, max_jobs=max_jobs)
         except Exception as exc:
             log.error("scout_agent_failed", user_id=user_id, error=str(exc))
             try:
@@ -296,7 +296,7 @@ def apply_task(self, user_id: str, application_id: str, _resume_manual: bool = F
 
         app_repo.save(application)
         db.session.commit()
-        return {"success": success, "error": None}
+        return {"success": True, "error": None}
 
 
 # ---------------------------------------------------------------------------

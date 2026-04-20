@@ -59,10 +59,27 @@ npm install
 npm run dev
 ```
 
-### Celery Worker
+### Docker Compose
+From the repository root:
+```bash
+docker compose up --build
+```
+
+This starts:
+- PostgreSQL
+- Redis
+- Flask API
+- Celery worker
+
+If you only want the worker and required services:
+```bash
+docker compose up --build worker
+```
+
+### Celery Worker (local Python)
 ```bash
 cd backend
-celery -A app.celery_app worker --loglevel=info
+celery -A celery_app.celery worker --loglevel=info --pool=solo
 ```
 
 ## Environment Variables

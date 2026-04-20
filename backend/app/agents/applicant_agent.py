@@ -20,7 +20,7 @@ import structlog
 from app.exceptions import ApplicantAgentException, ApplicationTimeoutException
 from app.models.user import User
 
-log = structlog.get_logger(__name__)
+log = structlog.get_logger(__name__)    
 
 _FORM_TIMEOUT_MS = 60_000
 _APPLY_TIMEOUT_MS = 120_000
@@ -168,26 +168,54 @@ class ApplicantAgent:
 
                 page = context.new_page()
 
+                # Normalise regional subdomains (e.g. in.linkedin.com) to
+                # www.linkedin.com so cookies captured from www sessions apply
+                import re as _re
+                job_url = _re.sub(
+                    r"https://[a-z]{2}\.linkedin\.com/",
+                    "https://www.linkedin.com/",
+                    job_url,
+                )
+
                 try:
                     page.goto(job_url, timeout=_APPLY_TIMEOUT_MS)
                     page.wait_for_load_state("domcontentloaded", timeout=15000)
+                    # LinkedIn is a React SPA — wait for network to settle so
+                    # the job detail panel and Easy Apply button are rendered
+                    try:
+                        page.wait_for_load_state("networkidle", timeout=15000)
+                    except PlaywrightTimeout:
+                        pass  # networkidle can stall on polling SPAs; proceed
                 except PlaywrightTimeout as exc:
                     raise ApplicationTimeoutException(
                         "Timed out navigating to LinkedIn job page."
                     ) from exc
 
-                # Find Easy Apply button — try multiple selectors
-                easy_apply_btn = None
-                for selector in [
+                # Verify we landed on the job page, not a login/CAPTCHA wall
+                current_url = page.url
+                if "linkedin.com/login" in current_url or "checkpoint" in current_url:
+                    raise ApplicantAgentException(
+                        "LinkedIn session expired or requires re-authentication."
+                    )
+
+                # Find Easy Apply button — try multiple selectors, waiting for
+                # each to appear since React may still be rendering
+                _EASY_APPLY_SELECTORS = [
                     "button.jobs-apply-button",
                     "button[aria-label*='Easy Apply']",
                     "button[aria-label*='easy apply']",
                     ".jobs-apply-button",
                     "button:has-text('Easy Apply')",
-                ]:
-                    easy_apply_btn = page.query_selector(selector)
-                    if easy_apply_btn:
-                        break
+                ]
+                easy_apply_btn = None
+                for selector in _EASY_APPLY_SELECTORS:
+                    try:
+                        page.wait_for_selector(selector, timeout=5000)
+                        easy_apply_btn = page.query_selector(selector)
+                        if easy_apply_btn:
+                            break
+                    except PlaywrightTimeout:
+                        continue
 
                 if not easy_apply_btn:
                     log.warning("linkedin_no_easy_apply_button", job_url=job_url)

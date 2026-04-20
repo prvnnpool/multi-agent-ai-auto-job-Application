@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { agentsApi } from '@/api/agents';
 import { storage, TOKEN_KEY } from '@/utils/storage';
-import type { ScoutStatus } from '@/types/agent';
+import type { AgentStatus, ScoutStatus } from '@/types/agent';
 import type { Application } from '@/types/application';
 
 const SSE_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
@@ -147,8 +147,26 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
   pollStatus: async () => {
     try {
-      const status = await agentsApi.getScoutStatus();
-      set({ scoutStatus: status });
+      const raw = await agentsApi.getScoutStatus();
+      // Normalize status from backend (may be uppercase) to frontend vocabulary
+      const statusMap: Record<string, AgentStatus> = {
+        idle: 'idle',
+        running: 'running',
+        completed: 'completed',
+        failed: 'failed',
+        // Legacy uppercase values from backend
+        IDLE: 'idle',
+        RUNNING: 'running',
+        SUCCESS: 'completed',
+        FAILURE: 'failed',
+        CANCELLED: 'idle',
+        UNKNOWN: 'idle',
+      };
+      const normalized: ScoutStatus = {
+        ...raw,
+        status: statusMap[raw.status] ?? 'idle',
+      };
+      set({ scoutStatus: normalized });
     } catch {
       // Polling failures are silent
     }

@@ -70,3 +70,6 @@ Thumbs.db
 System_Design_Document*.docx
 generate_doc.py
 .claude/
+
+# User uploads
+backend/uploads/
